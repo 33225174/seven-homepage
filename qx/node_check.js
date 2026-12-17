@@ -1,5 +1,5 @@
 /*
-节点一键检测 · Quantumult X event-interaction 脚本 v1.1
+节点一键检测 · Quantumult X event-interaction 脚本 v1.2
 长按任意节点 → 选「节点检测」，脚本自动拿到该节点，测：
   入口（域名/IP/归属/ASN）、出口（IP/归属/机房还是家宽）、
   TCP 与 HTTP 延迟、抖动、小文件下载速度，最后给线路等级推断。
@@ -84,11 +84,13 @@ function classify(entry, exit, tcpMs) {
 function exitType(exit) {
   if (!exit) return "未知";
   const s = ((exit.isp || "") + " " + (exit.org || "") + " " + (exit.as || "")).toLowerCase();
+  const HOSTING_KNOWN = ["akari","squirrel","cloudflare","amazon","aws","google","microsoft","azure","alibaba","tencent","huawei","digitalocean","vultr","linode","ovh","hetzner","m247","datacamp","cogent","he.net","hurricane","leaseweb","choopa","psychz","cmi","china mobile international","chinatelecom","ctexcel","quadranet","hostwinds","globalcloud","pq hosting","pq.hosting","aeza","vds","hosting","data center","datacenter","server","cloud"];
+  if (HOSTING_KNOWN.some(k => s.includes(k))) return "机房 IP（已知托管商，数据库可能没标）";
   const resi = RESI.some(k => s.includes(k));
   if (resi && !exit.hosting) return "家宽倾向 ✅";
   if (resi && exit.hosting) return "运营商 IP，但数据库标机房（多半广播/商宽）";
   if (exit.hosting) return "机房 IP";
-  return "非机房（可能是商宽/住宅）";
+  return "数据库未标机房（不等于家宽，看运营商名字）";
 }
 
 function esc(s) { return String(s == null ? "—" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
