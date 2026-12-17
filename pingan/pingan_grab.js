@@ -1,47 +1,65 @@
 /*
-平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版
-场次：每周二/周五/周六 10:00（2026-12-17 抓包证实周五有场）
+平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2
+场次：每周二/周五/周六 10:00（2026-12-17 抓包，接口 grab/info 返回
+      下一场 2026-12-18 周五 10:00-10:02；活动规则以活动页为准）
 
 两种运行模式（同一个脚本）：
-1. 抓取模式（rewrite）：你在平安好车主小程序里手动点一次抢券，
-   脚本自动把抢券请求（URL/请求头/加密请求体）存进 BoxJs 持久化存储。
-2. 抢券模式（task）：定时任务触发，并发错峰连发 12 次（间隔 250ms），
-   抢到或明确领完即停，结果弹通知。
+1. 抓取模式（rewrite）：平安好车主小程序里手动点一次抢券，
+   脚本把抢券请求存进圈X持久化存储，并另存一份不含凭据的元信息给面板读。
+   抓完就可以关掉重写/MITM，定时抢券不需要 MITM 常开。
+2. 抢券模式（task）：09:59 触发，脚本内部等到 10:00 前 120ms，
+   并发错峰连发（默认 6 发、间隔带随机抖动），按接口 code 判定成败，
+   抢到/领完/登录过期即停发新请求，结果弹通知。
+
+接口返回结构（2026-12-17 实测）：{reqId, msg, code, data}
+  code=3000 活动暂未开始（继续等下一发）
+  code=3202 奖品已领完（停）
+  code=0 且 msg 含成功/恭喜 → 抢到（停，并写已领标记防重跑）
 
 安装（圈X）：
-- 重写：把 pingan_grab.conf 内容加进配置（或远程重写订阅该文件），
-  MITM 主机名含 icore-hczhd.pingan.com.cn，证书已信任。
-- 定时任务：task_local 加一行（周二/五/六 09:59:57 触发）：
-  57 59 9 * * 2,5,6 https://raw.githubusercontent.com/33225174/seven-homepage/main/pingan/pingan_grab.js, tag=平安加油券抢券, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Coupon.png, enabled=true
-  （脚本放哪都行，本地文件路径也可以；上面 URL 只是示例位置）
-- 首次使用：开圈X，进平安好车主小程序活动页手动点一次抢券（非整点也行，
-  返回「活动暂未开始」照样抓到请求），收到「已捕获抢券请求」通知即完成。
-  登录态过期（抢券返回未登录类错误）时重复这一步刷新。
+- 重写订阅：https://33225174.github.io/seven-homepage/pingan/pingan_grab.conf
+  （自己的仓库；介意远程脚本可改本地文件）
+- 定时任务 task_local：
+  59 9 * * 2,5,6 https://33225174.github.io/seven-homepage/pingan/pingan_grab.js, tag=平安加油券抢券, enabled=true
+- 首次：开重写+MITM，进小程序手动点一次抢券，收到「已捕获」通知后关重写即可。
+  登录态过期或捕获超过 24 小时，脚本会通知你重新手动点一次刷新。
 
-注意：请求体是加密的（m_content_data），含场次信息时可能跨场失效；
-若整点返回参数错误类信息，重新手动点一次刷新捕获即可。
+注意：自动化抢券可能违反活动规则，风控有权取消资格；凭据只存本机，别导出分享。
 */
 
 const $ = new Env("平安加油券抢券");
-const KEY = "pingan_grab_req";
-const BURST = 12;
-const INTERVAL = 250; // ms，并发错峰间隔
+const KEY = "pingan_grab_req";        // 完整请求（含凭据，只存本机）
+const META_KEY = "pingan_grab_meta";  // 元信息（无凭据，面板只读这个）
+const CFG_KEY = "pingan_grab_cfg";    // 面板可调参数 {burst, interval}
+const LAST_KEY = "pingan_grab_last";  // 上次成功时间戳，防同场重跑
+const DAYS = [2, 5, 6];               // 周二/五/六，以活动页为准
+const LEAD = 120;                     // 提前 10:00 多少毫秒发第一发
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (typeof $request !== "undefined") {
   // ---------- 抓取模式 ----------
   try {
     const url = $request.url || "";
     if (url.includes("/grab/v1/draw")) {
+      const keep = {};
+      for (const [k, v] of Object.entries($request.headers || {})) {
+        if (/^(cookie|content-type|user-agent|referer|origin|accept|accept-language|secret_token|platcode|platenv|platenvsub|platversion|isshowloading)$/i.test(k)) keep[k] = v;
+      }
       const saved = {
         url,
         method: $request.method || "POST",
-        headers: $request.headers || {},
+        headers: keep,
         body: $request.body || "",
         capturedAt: new Date().toISOString(),
       };
       $.setdata(JSON.stringify(saved), KEY);
-      $.msg("平安加油券", "已捕获抢券请求 ✅", "整点定时任务会自动抢；登录态过期时再手动点一次刷新");
-      $.log(`[抓取] 已保存抢券请求 ${saved.capturedAt}`);
+      $.setdata(JSON.stringify({
+        capturedAt: saved.capturedAt,
+        host: "icore-hczhd.pingan.com.cn",
+        hasBody: !!saved.body,
+      }), META_KEY);
+      $.msg("平安加油券", "已捕获抢券请求 ✅", "可以关掉重写/MITM 了；整点定时任务会自动抢");
+      $.log(`[抓取] 已保存 ${saved.capturedAt}`);
     }
   } catch (e) {
     $.log(`[抓取] 失败 ${e}`);
@@ -52,55 +70,83 @@ if (typeof $request !== "undefined") {
   (async () => {
     const raw = $.getdata(KEY);
     if (!raw) {
-      $.msg("平安加油券", "还没捕获到抢券请求 ❌", "先开圈X进平安好车主小程序，手动点一次抢券");
+      $.msg("平安加油券", "还没捕获到抢券请求 ❌", "开重写进平安好车主小程序，手动点一次抢券");
       return $.done();
     }
     const cfg = JSON.parse(raw);
+
+    // 捕获过期检查
+    if (Date.now() - new Date(cfg.capturedAt).getTime() > 24 * 3600e3) {
+      $.msg("平安加油券", "捕获的请求已超过 24 小时", "先手动点一次刷新，再等下一场");
+      return $.done();
+    }
+    // 同场防重跑
+    const last = Number($.getdata(LAST_KEY) || 0);
+    if (Date.now() - last < 10 * 60e3) {
+      $.log("[抢券] 10 分钟内已成功过，跳过");
+      return $.done();
+    }
+
+    // 面板可调参数
+    let burst = 6, base = 300;
+    try {
+      const c = JSON.parse($.getdata(CFG_KEY) || "{}");
+      if (c.burst) burst = Math.max(1, Math.min(12, c.burst));
+      if (c.interval) base = Math.max(100, Math.min(2000, c.interval));
+    } catch {}
+
     const headers = { ...cfg.headers };
-    delete headers["Content-Length"];
-    delete headers["content-length"];
-    delete headers["Host"];
-    delete headers["host"];
+    for (const k of Object.keys(headers)) {
+      if (/^(content-length|host|accept-encoding|connection|content-encoding)$/i.test(k)) delete headers[k];
+    }
+
+    // 脚本内对齐整点：等到下一场 10:00 前 LEAD 毫秒
+    const start = nextStartTs();
+    if (start && start - Date.now() > 1000 && start - Date.now() < 10 * 60e3) {
+      $.log(`[抢券] 等待开抢，目标 ${new Date(start).toLocaleTimeString("zh-CN", { hour12: false })}`);
+      await waitUntil(start - LEAD);
+    }
 
     let stopped = false;
     let result = null;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
     const fire = async (i) => {
       if (stopped) return;
       try {
-        const resp = await $.post({
-          url: cfg.url,
-          headers,
-          body: cfg.body,
-          timeout: 8000,
-        });
+        const resp = await $.post({ url: cfg.url, headers, body: cfg.body, timeout: 8000 });
         const text = resp.body || "";
-        $.log(`[抢券] 第${i + 1}发 ${text.slice(0, 160)}`);
-        if (/领取成功|抢券成功|恭喜/.test(text) && !/已领完|已抢完/.test(text)) {
-          result = "🎉 抢到了！满100减50券包到手，去平安好车主「我的卡券」看";
+        let j = null;
+        try { j = JSON.parse(text); } catch {}
+        const code = j ? String(j.code ?? "") : "";
+        const msg = (j && (j.msg || j.message)) || text.slice(0, 60);
+        $.log(`[抢券] 第${i + 1}发 HTTP ${resp.status} code=${code} ${msg}`);
+        if (resp.status === 401 || resp.status === 403) {
+          result = "登录态过期：开重写进小程序手动点一次重新捕获";
           stopped = true;
-        } else if (/已领完|奖品已领完|已抢完|重复领取|已领取过|已参与/.test(text)) {
-          result = result || `没抢到：${extractMsg(text)}`;
+        } else if (code === "0" && /成功|恭喜|已领取/.test(msg)) {
+          result = `🎉 ${msg}（去「我的卡券」确认）`;
+          $.setdata(String(Date.now()), LAST_KEY);
           stopped = true;
-        } else if (/未登录|登录失效|token|Token|401|403/.test(text)) {
-          result = "登录态过期了：开平安好车主小程序手动点一次抢券刷新捕获";
+        } else if (code === "3202" || /已领完|已抢完|重复领取|已参与/.test(msg)) {
+          result = result || `没抢到：${msg}`;
+          stopped = true;
+        } else if (/未登录|登录失效/.test(msg)) {
+          result = "登录态过期：开重写进小程序手动点一次重新捕获";
           stopped = true;
         }
-        // 「活动暂未开始」等其它返回：继续等下一发
+        // code=3000 活动暂未开始 / 其它：继续等下一发
       } catch (e) {
         $.log(`[抢券] 第${i + 1}发失败 ${e}`);
       }
     };
 
     const jobs = [];
-    for (let i = 0; i < BURST; i++) {
+    for (let i = 0; i < burst; i++) {
       if (stopped) break;
       jobs.push(fire(i));
-      if (i < BURST - 1) await sleep(INTERVAL);
+      if (i < burst - 1) await sleep(base * (0.6 + Math.random() * 0.8));
     }
     await Promise.all(jobs);
-    $.msg("平安加油券", result || "12 发打完，未确认抢到", "详情看圈X脚本日志");
+    $.msg("平安加油券", result || `${burst} 发打完，未确认抢到`, "详情看圈X脚本日志");
     $.done();
   })().catch((e) => {
     $.msg("平安加油券", "脚本出错", String(e));
@@ -108,12 +154,23 @@ if (typeof $request !== "undefined") {
   });
 }
 
-function extractMsg(text) {
-  try {
-    const j = JSON.parse(text);
-    return j.msg || j.message || text.slice(0, 60);
-  } catch {
-    return text.slice(0, 60);
+function nextStartTs() {
+  const now = Date.now();
+  for (let i = 0; i < 8; i++) {
+    const t = new Date(now);
+    t.setHours(0, 0, 0, 0);
+    t.setDate(t.getDate() + i);
+    t.setHours(10, 0, 0, 0);
+    if (DAYS.includes(t.getDay()) && t.getTime() > now) return t.getTime();
+  }
+  return null;
+}
+
+async function waitUntil(target) {
+  for (;;) {
+    const d = target - Date.now();
+    if (d <= 0) return;
+    await sleep(d > 1500 ? d - 500 : Math.max(d / 2, 5));
   }
 }
 

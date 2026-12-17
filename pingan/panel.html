@@ -34,7 +34,7 @@
 </head>
 <body>
 <h1>⛽ 平安加油券抢券</h1>
-<div class="sub">天天油大礼 · 满100减50券包 · 每周二/五/六 10:00</div>
+<div class="sub">⚠️ 自动化抢券可能违反活动规则，风控有权取消资格<br>天天油大礼 · 满100减50券包 · 每周二/五/六 10:00</div>
 <div class="card">
   <div class="count" id="countdown">--:--:--</div>
   <div class="count-label" id="nextLabel">计算下一场…</div>
@@ -43,9 +43,9 @@
 <div class="card">
   <div class="row"><span class="k">抢券请求捕获</span><span class="badge warn" id="capBadge">检测中</span></div>
   <div class="row"><span class="k">捕获时间</span><span id="capTime">—</span></div>
-  <div class="row"><span class="k">连发次数</span><input type="number" id="burst" min="1" max="30" value="12"></div>
-  <div class="row"><span class="k">错峰间隔（毫秒）</span><input type="number" id="interval" min="50" max="2000" step="50" value="250"></div>
-  <button class="primary" id="testBtn">立即试抢一次</button>
+  <div class="row"><span class="k">连发次数</span><input type="number" id="burst" min="1" max="30" value="6"></div>
+  <div class="row"><span class="k">错峰间隔（毫秒）</span><input type="number" id="interval" min="50" max="2000" step="50" value="300"></div>
+  <button class="primary" id="testBtn">保存参数（试抢在圈X里手动运行）</button>
   <button class="ghost" id="clearBtn">清空捕获的请求</button>
 </div>
 <div class="card">
@@ -62,10 +62,10 @@ function nextSlot(now){now=now||new Date();for(let off=0;off<8;off++){const day=
 function tick(){const nx=nextSlot();$('slots').innerHTML=SLOTS.map(s=>'<div class="slot'+(nx&&nx.getDay()===s.d?' next':'')+'">'+s.name+'<br>10:00</div>').join('');if(!nx)return;const diff=nx-Date.now();const h=Math.floor(diff/3600000),m=Math.floor(diff%3600000/60000),s=Math.floor(diff%60000/1000);$('countdown').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');$('nextLabel').textContent='下一场 '+(nx.getMonth()+1)+'月'+nx.getDate()+'日 '+SLOTS.find(x=>x.d===nx.getDay()).name+' 10:00';}
 tick();setInterval(tick,1000);
 async function api(path,opts){opts=opts||{};const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts));return r.json();}
-async function refreshCap(){try{const d=await api('/api/data/pingan_grab_req');const val=d&&d.val;if(val){const cfg=JSON.parse(val);$('capBadge').textContent='已捕获 ✅';$('capBadge').className='badge ok';$('capTime').textContent=cfg.capturedAt?new Date(cfg.capturedAt).toLocaleString('zh-CN',{hour12:false}):'—';}else{$('capBadge').textContent='未捕获';$('capBadge').className='badge bad';$('capTime').textContent='—';}}catch(e){$('capBadge').textContent='读不到（不在圈X环境？）';$('capBadge').className='badge warn';}}
+async function refreshCap(){try{const d=await api('/api/data/pingan_grab_meta');const val=d&&d.val;if(val){const cfg=JSON.parse(val);$('capBadge').textContent='已捕获 ✅';$('capBadge').className='badge ok';$('capTime').textContent=cfg.capturedAt?new Date(cfg.capturedAt).toLocaleString('zh-CN',{hour12:false}):'—';}else{$('capBadge').textContent='未捕获';$('capBadge').className='badge bad';$('capTime').textContent='—';}}catch(e){$('capBadge').textContent='读不到（不在圈X环境？）';$('capBadge').className='badge warn';}}
 refreshCap();setInterval(refreshCap,5000);
-$('testBtn').onclick=async()=>{log('手动试抢触发…');try{const d=await api('/api/data/pingan_grab_req');if(!d||!d.val){log('还没有捕获到请求，先去小程序手动点一次抢券');return;}const cfg=JSON.parse(d.val);const headers=Object.assign({},cfg.headers);delete headers['Content-Length'];delete headers['content-length'];delete headers['Host'];delete headers['host'];const burst=Math.max(1,Math.min(30,+$('burst').value||12));const interval=Math.max(50,+$('interval').value||250);let stopped=false;for(let i=0;i<burst&&!stopped;i++){(function(i){fetch(cfg.url,{method:'POST',headers:headers,body:cfg.body}).then(r=>r.text()).then(t=>{log('第'+(i+1)+'发 '+t.slice(0,140));if(/领取成功|抢券成功|恭喜/.test(t)&&!/已领完|已抢完/.test(t)){log('🎉 抢到了！');stopped=true;}if(/已领完|奖品已领完|已抢完|重复领取/.test(t)){log('已领完，停止');stopped=true;}}).catch(e=>log('第'+(i+1)+'发失败 '+e));})(i);if(i<burst-1)await new Promise(r=>setTimeout(r,interval));}}catch(e){log('试抢失败 '+e);}};
-$('clearBtn').onclick=async()=>{try{await api('/api/data/pingan_grab_req',{method:'DELETE'});log('已清空捕获的请求');refreshCap();}catch(e){log('清空失败 '+e);}};
+$('testBtn').onclick=async()=>{try{await api('/api/data/pingan_grab_cfg',{method:'POST',body:JSON.stringify({val:JSON.stringify({burst:+$('burst').value||6,interval:+$('interval').value||300})})});log('参数已保存（'+$('burst').value+'发 / '+$('interval').value+'ms）。试抢请在圈X里手动运行脚本，面板直连会被跨域拦。');}catch(e){log('保存参数失败 '+e+'（不在圈X环境时正常）');}};
+$('clearBtn').onclick=async()=>{try{await api('/api/data/pingan_grab_req',{method:'DELETE'});await api('/api/data/pingan_grab_meta',{method:'DELETE'});log('已清空捕获的请求');refreshCap();}catch(e){log('清空失败 '+e);}};
 </script>
 </body>
 </html>
