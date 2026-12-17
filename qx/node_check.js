@@ -1,5 +1,5 @@
 /*
-节点一键检测 · Quantumult X event-interaction 脚本 v1.3
+节点一键检测 · Quantumult X event-interaction 脚本 v1.4
 长按任意节点 → 选「节点检测」，脚本自动拿到该节点，测：
   入口（域名/IP/归属/ASN）、出口（IP/归属/机房还是家宽）、
   TCP 与 HTTP 延迟、抖动、小文件下载速度，最后给线路等级推断。
@@ -52,33 +52,22 @@ const RESI = ["softbank", "ntt", "kddi", "au one", "hkt", "hong kong broadband",
   "bt ", "british telecom", "orange", "bell", "telus", "singtel", "starhub", "nuro", "so-net"];
 
 function classify(entry, exit, tcpMs) {
-  const reasons = [];
   let grade = "?", name = "判不准";
   const entryCN = entry && entry.countryCode === "CN";
   const exitCN = exit && exit.countryCode === "CN";
   const a = asnOf(entry);
   if (entryCN && exit && !exitCN) {
     grade = "S/B"; name = "国内入口 · 专线或国内中转";
-    reasons.push("入口在国内、出口在国外，跨境段不走你的国际出口");
-    reasons.push("IPLC/IEPL 专线和国内中转在脚本层面长得一样，晚高峰不掉速才算真专线");
   } else if (entry && !entryCN) {
     if (PREMIUM.includes(a)) {
       grade = "A"; name = "精品直连（" + ASN_NOTE[a] + "）";
-      reasons.push("入口直接挂在精品网上");
     } else if (PLAIN_CN.includes(a)) {
       grade = "D"; name = "普通直连（" + (ASN_NOTE[a] || "运营商普通国际出口") + "）";
-      reasons.push("入口在运营商普通国际网上，晚高峰大概率堵");
     } else {
       grade = "C/D"; name = "境外直连 / 境外中转";
-      reasons.push("入口在境外且不是三大运营商精品网，回程有没有优化脚本看不见");
-      reasons.push("晚高峰测一次：速度不腰斩、抖动小，说明回程做了优化");
     }
   }
-  if (tcpMs != null && tcpMs >= 0) {
-    if (tcpMs <= 30) reasons.push("TCP 握手 " + tcpMs + "ms，入口离你很近");
-    else if (tcpMs >= 150) reasons.push("TCP 握手 " + tcpMs + "ms，入口物理距离远或绕路");
-  }
-  return { grade, name, reasons };
+  return { grade, name };
 }
 
 function exitType(exit) {
