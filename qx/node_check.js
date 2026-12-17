@@ -1,5 +1,5 @@
 /*
-节点一键检测 · Quantumult X event-interaction 脚本 v1.2
+节点一键检测 · Quantumult X event-interaction 脚本 v1.3
 长按任意节点 → 选「节点检测」，脚本自动拿到该节点，测：
   入口（域名/IP/归属/ASN）、出口（IP/归属/机房还是家宽）、
   TCP 与 HTTP 延迟、抖动、小文件下载速度，最后给线路等级推断。
@@ -85,12 +85,12 @@ function exitType(exit) {
   if (!exit) return "未知";
   const s = ((exit.isp || "") + " " + (exit.org || "") + " " + (exit.as || "")).toLowerCase();
   const HOSTING_KNOWN = ["akari","squirrel","cloudflare","amazon","aws","google","microsoft","azure","alibaba","tencent","huawei","digitalocean","vultr","linode","ovh","hetzner","m247","datacamp","cogent","he.net","hurricane","leaseweb","choopa","psychz","cmi","china mobile international","chinatelecom","ctexcel","quadranet","hostwinds","globalcloud","pq hosting","pq.hosting","aeza","vds","hosting","data center","datacenter","server","cloud"];
-  if (HOSTING_KNOWN.some(k => s.includes(k))) return "机房 IP（已知托管商，数据库可能没标）";
+  if (HOSTING_KNOWN.some(k => s.includes(k))) return "机房 IP";
   const resi = RESI.some(k => s.includes(k));
-  if (resi && !exit.hosting) return "家宽倾向 ✅";
-  if (resi && exit.hosting) return "运营商 IP，但数据库标机房（多半广播/商宽）";
+  if (resi && !exit.hosting) return "家宽倾向";
+  if (resi && exit.hosting) return "运营商广播/商宽";
   if (exit.hosting) return "机房 IP";
-  return "数据库未标机房（不等于家宽，看运营商名字）";
+  return "未标机房";
 }
 
 function esc(s) { return String(s == null ? "—" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
@@ -153,34 +153,22 @@ async function main() {
   const now = new Date();
   const peak = now.getHours() >= 20 && now.getHours() <= 23;
 
-  let h = '<div style="font-family:-apple-system,sans-serif;font-size:15px;line-height:1.5;padding:2px 2px 6px">';
-  h += '<div style="text-align:center;padding:6px 0 10px"><div style="font-size:34px;font-weight:800">' + esc(c.grade) + ' 档</div>' +
+  const place = i => i ? [i.country, i.city].filter((x,idx,a)=>x&&a.indexOf(x)===idx).join(" ") : "—";
+  const jit = jitters.length ? (Math.max(...jitters)-Math.min(...jitters)) : null;
+  let h = '<div style="font-family:-apple-system,sans-serif;font-size:15px;line-height:1.45">';
+  h += '<div style="text-align:center;padding:4px 0 8px"><span style="font-size:30px;font-weight:800">' + esc(c.grade) + ' 档</span>' +
        '<div style="font-weight:600">' + esc(c.name) + "</div>" +
-       '<div style="opacity:.55;font-size:13px">' + esc(tag) + (peak ? " · 晚高峰实测" : " · 非高峰，晚 21 点再测才算数") + "</div></div>";
-  h += row("协议", esc(proto || "未知") + (port ? " · 端口 " + esc(port) : ""));
-  h += row("入口", esc(host || "读不到") + (entryIP && entryIP !== host ? "<br>" + esc(entryIP) : ""));
-  if (entry && entry.status === "success") {
-    h += row("入口归属", esc(entry.country + " " + entry.regionName + " " + entry.city));
-    h += row("入口网络", esc(entry.as) + (ASN_NOTE[asnOf(entry)] ? "<br><b>" + esc(ASN_NOTE[asnOf(entry)]) + "</b>" : ""));
-  }
-  if (exit && exit.status === "success") {
-    h += row("出口 IP", esc(exit.query));
-    h += row("出口归属", esc(exit.country + " " + exit.regionName + " " + exit.city));
-    h += row("出口网络", esc(exit.as));
-    h += row("IP 类型", "<b>" + esc(exitType(exit)) + "</b>");
-  } else {
-    h += row("出口", "连不通，节点可能挂了");
-  }
-  h += row("延迟", "TCP " + (tcpMs != null && tcpMs >= 0 ? tcpMs + "ms" : "—") +
-                   " · HTTP " + (httpMs != null && httpMs >= 0 ? httpMs + "ms" : "—"));
-  if (jitters.length) {
-    const mn = Math.min(...jitters), mx = Math.max(...jitters);
-    h += row("抖动", jitters.join(" / ") + " ms（差 " + (mx - mn) + "ms）");
-  }
-  h += row("下载", mbps ? mbps.toFixed(1) + " Mbps（3MB 小文件，只看量级）" : "测速失败或太慢");
-  h += '<div style="margin-top:10px;font-size:13px;opacity:.75">' +
-       c.reasons.map(r => "· " + esc(r)).join("<br>") +
-       "<br>· 脚本做不了 traceroute，等级是推断不是路由实锤</div></div>";
+       '<div style="opacity:.5;font-size:13px">' + esc(tag) + (peak ? " · 晚高峰" : "") + "</div></div>";
+  if (entry && entry.status === "success")
+    h += row("入口", esc(place(entry)) + " · " + esc(entry.as) + (ASN_NOTE[asnOf(entry)] ? "（" + esc(ASN_NOTE[asnOf(entry)]) + "）" : "") + "<br>" + esc(entryIP || host));
+  else h += row("入口", esc(host || "读不到"));
+  if (exit && exit.status === "success")
+    h += row("出口", esc(place(exit)) + " · " + esc(exit.as) + "<br>" + esc(exit.query) + " · <b>" + esc(exitType(exit)) + "</b>");
+  else h += row("出口", "连不通");
+  h += row("延迟", "TCP " + (tcpMs != null && tcpMs >= 0 ? tcpMs + "ms" : "—") + " · HTTP " + (httpMs != null && httpMs >= 0 ? httpMs + "ms" : "—") +
+                   (jit != null ? " · 抖动 " + jit + "ms" : ""));
+  h += row("下载", mbps ? mbps.toFixed(1) + " Mbps" : "失败");
+  h += "</div>";
   $done({ title: "节点检测", htmlMessage: h });
 }
 
