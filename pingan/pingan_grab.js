@@ -1,5 +1,5 @@
 /*
-平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2
+平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2.1
 场次：每周二/周五/周六 10:00（2026-12-17 抓包，接口 grab/info 返回
       下一场 2026-12-18 周五 10:00-10:02；活动规则以活动页为准）
 
@@ -22,7 +22,8 @@
 - 定时任务 task_local：
   59 9 * * 2,5,6 https://33225174.github.io/seven-homepage/pingan/pingan_grab.js, tag=平安加油券抢券, enabled=true
 - 首次：开重写+MITM，进小程序手动点一次抢券，收到「已捕获」通知后关重写即可。
-  登录态过期或捕获超过 24 小时，脚本会通知你重新手动点一次刷新。
+  捕获超过 24 小时只提醒、不拦抢（登录态可能仍有效，拦了必错过这场）；
+   真过期时接口会返回未登录，脚本再通知你手动点一次刷新。
 
 注意：自动化抢券可能违反活动规则，风控有权取消资格；凭据只存本机，别导出分享。
 */
@@ -75,10 +76,12 @@ if (typeof $request !== "undefined") {
     }
     const cfg = JSON.parse(raw);
 
-    // 捕获过期检查
-    if (Date.now() - new Date(cfg.capturedAt).getTime() > 24 * 3600e3) {
-      $.msg("平安加油券", "捕获的请求已超过 24 小时", "先手动点一次刷新，再等下一场");
-      return $.done();
+    // 捕获过期检查：只提醒不拦抢。周五捕获、周六场必然超 24 小时，
+    // 硬拦等于主动放弃；登录态真过期接口会返回未登录，到时再通知刷新。
+    const capAgeH = (Date.now() - new Date(cfg.capturedAt).getTime()) / 3600e3;
+    if (capAgeH > 24) {
+      $.log(`[抢券] 捕获已 ${capAgeH.toFixed(1)} 小时，仍照常开抢`);
+      $.msg("平安加油券", `捕获已超 24 小时（${capAgeH.toFixed(0)} 小时）`, "仍照常抢；若提示登录过期，手动点一次刷新");
     }
     // 同场防重跑
     const last = Number($.getdata(LAST_KEY) || 0);
