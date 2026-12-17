@@ -1,0 +1,9 @@
+# 全静态：国内直连，其余全走 AI出口。默认关闭，需要时在分流引用里打开
+# 前提：这条引用要排在 filter_remote 最前面，且关闭「分流匹配优化」
+ip-cidr, 127.0.0.0/8, direct
+ip-cidr, 10.0.0.0/8, direct
+ip-cidr, 172.16.0.0/12, direct
+ip-cidr, 192.168.0.0/16, direct
+geoip, cn, direct
+host-wildcard, *, AI出口, via-interface=%TUN%
+ip-cidr, 0.0.0.0/0, AI出口, via-interface=%TUN%

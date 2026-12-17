@@ -1,4 +1,5 @@
-# AI 域名 → AI出口（链式静态 IP），via-interface=%TUN% 不能删
+# 在意 IP 的服务 → AI出口（链式静态 IP），via-interface=%TUN% 不能删
+# AI
 host-suffix, claude.ai, AI出口, via-interface=%TUN%
 host-suffix, claude.com, AI出口, via-interface=%TUN%
 host-suffix, anthropic.com, AI出口, via-interface=%TUN%
@@ -6,10 +7,31 @@ host-suffix, openai.com, AI出口, via-interface=%TUN%
 host-suffix, chatgpt.com, AI出口, via-interface=%TUN%
 host-suffix, oaistatic.com, AI出口, via-interface=%TUN%
 host-suffix, oaiusercontent.com, AI出口, via-interface=%TUN%
-host, gemini.google.com, AI出口, via-interface=%TUN%
-host, aistudio.google.com, AI出口, via-interface=%TUN%
-host, generativelanguage.googleapis.com, AI出口, via-interface=%TUN%
 host-suffix, grok.com, AI出口, via-interface=%TUN%
 host-suffix, x.ai, AI出口, via-interface=%TUN%
+host-suffix, perplexity.ai, AI出口, via-interface=%TUN%
+# Google 全家（不含 YouTube 视频流，youtube.com/googlevideo.com 仍走机场）
+host-suffix, google.com, AI出口, via-interface=%TUN%
+host-suffix, googleapis.com, AI出口, via-interface=%TUN%
+host-suffix, gstatic.com, AI出口, via-interface=%TUN%
+host-suffix, googleusercontent.com, AI出口, via-interface=%TUN%
+host-suffix, gmail.com, AI出口, via-interface=%TUN%
+host-suffix, googlemail.com, AI出口, via-interface=%TUN%
+# 社交（在意 IP 的）
+host-suffix, x.com, AI出口, via-interface=%TUN%
+host-suffix, twitter.com, AI出口, via-interface=%TUN%
+host-suffix, twimg.com, AI出口, via-interface=%TUN%
+host-suffix, t.co, AI出口, via-interface=%TUN%
+host-suffix, reddit.com, AI出口, via-interface=%TUN%
+host-suffix, redd.it, AI出口, via-interface=%TUN%
+host-suffix, redditmedia.com, AI出口, via-interface=%TUN%
+host-suffix, instagram.com, AI出口, via-interface=%TUN%
+host-suffix, cdninstagram.com, AI出口, via-interface=%TUN%
+host-suffix, facebook.com, AI出口, via-interface=%TUN%
+host-suffix, fbcdn.net, AI出口, via-interface=%TUN%
+host-suffix, threads.net, AI出口, via-interface=%TUN%
+host-suffix, discord.com, AI出口, via-interface=%TUN%
+host-suffix, discordapp.com, AI出口, via-interface=%TUN%
+# 验货站
 host-suffix, ip.net.coffee, AI出口, via-interface=%TUN%
 host-suffix, ippure.com, AI出口, via-interface=%TUN%
