@@ -32,6 +32,13 @@ host-suffix, fbcdn.net, AI出口, via-interface=%TUN%
 host-suffix, threads.net, AI出口, via-interface=%TUN%
 host-suffix, discord.com, AI出口, via-interface=%TUN%
 host-suffix, discordapp.com, AI出口, via-interface=%TUN%
-# 验货站
+# 验货站（走静态条，日常模式下也能直接测静态 IP 成色，不用开全静态）
 host-suffix, ip.net.coffee, AI出口, via-interface=%TUN%
 host-suffix, ippure.com, AI出口, via-interface=%TUN%
+host-suffix, ping0.cc, AI出口, via-interface=%TUN%
+host-suffix, ip.sb, AI出口, via-interface=%TUN%
+host-suffix, scamalytics.com, AI出口, via-interface=%TUN%
+host-suffix, whoer.net, AI出口, via-interface=%TUN%
+host-suffix, ipcheck.ing, AI出口, via-interface=%TUN%
+host-suffix, dnsleaktest.com, AI出口, via-interface=%TUN%
+host-suffix, browserleaks.com, AI出口, via-interface=%TUN%
