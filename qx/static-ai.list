@@ -1,0 +1,15 @@
+# AI 域名 → AI出口（链式静态 IP），via-interface=%TUN% 不能删
+host-suffix, claude.ai, AI出口, via-interface=%TUN%
+host-suffix, claude.com, AI出口, via-interface=%TUN%
+host-suffix, anthropic.com, AI出口, via-interface=%TUN%
+host-suffix, openai.com, AI出口, via-interface=%TUN%
+host-suffix, chatgpt.com, AI出口, via-interface=%TUN%
+host-suffix, oaistatic.com, AI出口, via-interface=%TUN%
+host-suffix, oaiusercontent.com, AI出口, via-interface=%TUN%
+host, gemini.google.com, AI出口, via-interface=%TUN%
+host, aistudio.google.com, AI出口, via-interface=%TUN%
+host, generativelanguage.googleapis.com, AI出口, via-interface=%TUN%
+host-suffix, grok.com, AI出口, via-interface=%TUN%
+host-suffix, x.ai, AI出口, via-interface=%TUN%
+host-suffix, ip.net.coffee, AI出口, via-interface=%TUN%
+host-suffix, ippure.com, AI出口, via-interface=%TUN%
