@@ -1,5 +1,5 @@
 /*
-节点一键检测 · Quantumult X event-interaction 脚本 v1.0
+节点一键检测 · Quantumult X event-interaction 脚本 v1.1
 长按任意节点 → 选「节点检测」，脚本自动拿到该节点，测：
   入口（域名/IP/归属/ASN）、出口（IP/归属/机房还是家宽）、
   TCP 与 HTTP 延迟、抖动、小文件下载速度，最后给线路等级推断。
@@ -93,8 +93,9 @@ function exitType(exit) {
 
 function esc(s) { return String(s == null ? "—" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 function row(k, v) {
-  return '<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,.18)">' +
-    '<span style="opacity:.55;flex:none">' + k + '</span><span style="text-align:right;word-break:break-all">' + v + "</span></div>";
+  return '<div style="padding:7px 0;border-bottom:1px solid rgba(128,128,128,.18)">' +
+    '<div style="opacity:.5;font-size:12px;margin-bottom:1px">' + k + '</div>' +
+    '<div style="word-break:break-all;line-height:1.35">' + v + "</div></div>";
 }
 
 async function main() {
