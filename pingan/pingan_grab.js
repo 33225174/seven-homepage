@@ -1,5 +1,5 @@
 /*
-平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2.1
+平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2.2
 场次：每周二/周五/周六 10:00（2026-12-17 抓包，接口 grab/info 返回
       下一场 2026-12-18 周五 10:00-10:02；活动规则以活动页为准）
 
@@ -112,6 +112,7 @@ if (typeof $request !== "undefined") {
 
     let stopped = false;
     let result = null;
+    let lastSeen = "";
     const fire = async (i) => {
       if (stopped) return;
       try {
@@ -122,6 +123,7 @@ if (typeof $request !== "undefined") {
         const code = j ? String(j.code ?? "") : "";
         const msg = (j && (j.msg || j.message)) || text.slice(0, 60);
         $.log(`[抢券] 第${i + 1}发 HTTP ${resp.status} code=${code} ${msg}`);
+        lastSeen = `最后返回 code=${code} ${msg}`;
         if (resp.status === 401 || resp.status === 403) {
           result = "登录态过期：开重写进小程序手动点一次重新捕获";
           stopped = true;
@@ -142,14 +144,18 @@ if (typeof $request !== "undefined") {
       }
     };
 
+    // v2.2: 2026-12-18 实战 6 发 1.5 秒打完全未确认（大概率全是 3000 未开始，
+    // 服务器开抢比手机时钟晚几秒）。改成持续窗口：前 8 发密发，之后只要没
+    // 抢到/没领完就每 500ms 补一发，直到开抢后 30 秒，领完码一到立刻停。
     const jobs = [];
-    for (let i = 0; i < burst; i++) {
-      if (stopped) break;
-      jobs.push(fire(i));
-      if (i < burst - 1) await sleep(base * (0.6 + Math.random() * 0.8));
+    let i = 0;
+    const deadline = (start || Date.now()) + 30000;
+    while (!stopped && Date.now() < deadline && i < 60) {
+      jobs.push(fire(i)); i++;
+      await sleep(i <= 8 ? 200 * (0.7 + Math.random() * 0.6) : 500 * (0.8 + Math.random() * 0.4));
     }
     await Promise.all(jobs);
-    $.msg("平安加油券", result || `${burst} 发打完，未确认抢到`, "详情看圈X脚本日志");
+    $.msg("平安加油券", result || `${i} 发打完（30秒窗口），未确认抢到`, lastSeen || "详情看圈X脚本日志");
     $.done();
   })().catch((e) => {
     $.msg("平安加油券", "脚本出错", String(e));
@@ -184,7 +190,7 @@ function Env(name) {
   const isLoon = typeof $loon !== "undefined";
   return {
     name,
-    log: (...a) => console.log(`[${name}]`, ...a),
+    log: (...a) => console.log(`[${name}] ` + a.join(" ")),
     msg: (title, subtitle, body) => {
       if (isQuanX) $notify(title, subtitle, body);
       else if (isSurge || isLoon) $notification.post(title, subtitle, body);
