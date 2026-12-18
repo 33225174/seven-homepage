@@ -42,3 +42,7 @@ host-suffix, whoer.net, AI出口, via-interface=%TUN%
 host-suffix, ipcheck.ing, AI出口, via-interface=%TUN%
 host-suffix, dnsleaktest.com, AI出口, via-interface=%TUN%
 host-suffix, browserleaks.com, AI出口, via-interface=%TUN%
+# Muse 自己
+host-suffix, muse.ai, AI出口, via-interface=%TUN%
+host-suffix, meta.ai, AI出口, via-interface=%TUN%
+host-suffix, meta.com, AI出口, via-interface=%TUN%
