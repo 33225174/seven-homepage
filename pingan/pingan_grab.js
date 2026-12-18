@@ -1,5 +1,5 @@
 /*
-平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2.2
+平安好车主「天天油大礼」满100减50 自动抢 · Quantumult X 版 v2.3
 场次：每周二/周五/周六 10:00（2026-12-17 抓包，接口 grab/info 返回
       下一场 2026-12-18 周五 10:00-10:02；活动规则以活动页为准）
 
@@ -8,8 +8,12 @@
    脚本把抢券请求存进圈X持久化存储，并另存一份不含凭据的元信息给面板读。
    抓完就可以关掉重写/MITM，定时抢券不需要 MITM 常开。
 2. 抢券模式（task）：09:59 触发，脚本内部等到 10:00 前 120ms，
-   并发错峰连发（默认 6 发、间隔带随机抖动），按接口 code 判定成败，
-   抢到/领完/登录过期即停发新请求，结果弹通知。
+   前 8 发密发、之后每约 500ms 补一发，最长打到开抢后 30 秒，
+   按接口 code 判定成败，抢到/领完/登录过期即停，结果弹通知。
+   v2.3 加单实例锁和试运行拦截：2026-12-18 日志里三份脚本同时在跑
+   （试运行残留 + 定时任务），30 秒窗口下三份叠发近 180 发有风控风险；
+   现在同一场只允许一份实例开抢，其余自动退出；离下一场超过 10 分钟
+   手动试运行直接退出并提醒，不再提前把火力打光。
 
 接口返回结构（2026-12-17 实测）：{reqId, msg, code, data}
   code=3000 活动暂未开始（继续等下一发）
@@ -31,8 +35,8 @@
 const $ = new Env("平安加油券抢券");
 const KEY = "pingan_grab_req";        // 完整请求（含凭据，只存本机）
 const META_KEY = "pingan_grab_meta";  // 元信息（无凭据，面板只读这个）
-const CFG_KEY = "pingan_grab_cfg";    // 面板可调参数 {burst, interval}
 const LAST_KEY = "pingan_grab_last";  // 上次成功时间戳，防同场重跑
+const LOCK_KEY = "pingan_grab_lock";  // 单实例锁 {round, id, at}，at 为心跳
 const DAYS = [2, 5, 6];               // 周二/五/六，以活动页为准
 const LEAD = 120;                     // 提前 10:00 多少毫秒发第一发
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,24 +94,62 @@ if (typeof $request !== "undefined") {
       return $.done();
     }
 
-    // 面板可调参数
-    let burst = 6, base = 300;
-    try {
-      const c = JSON.parse($.getdata(CFG_KEY) || "{}");
-      if (c.burst) burst = Math.max(1, Math.min(12, c.burst));
-      if (c.interval) base = Math.max(100, Math.min(2000, c.interval));
-    } catch {}
-
     const headers = { ...cfg.headers };
     for (const k of Object.keys(headers)) {
       if (/^(content-length|host|accept-encoding|connection|content-encoding)$/i.test(k)) delete headers[k];
     }
 
-    // 脚本内对齐整点：等到下一场 10:00 前 LEAD 毫秒
-    const start = nextStartTs();
-    if (start && start - Date.now() > 1000 && start - Date.now() < 10 * 60e3) {
+    // 确定本场开抢时刻。只在开抢前 10 分钟内（定时任务 09:59 触发）
+    // 或开抢后 2 分钟内（迟到补抢）才真正开火；更早手动试运行直接
+    // 退出，避免提前把请求打光、还留一份实例和定时任务叠发。
+    const now0 = Date.now();
+    const todayStart = (() => {
+      const t = new Date(now0);
+      t.setHours(10, 0, 0, 0);
+      return DAYS.includes(t.getDay()) ? t.getTime() : null;
+    })();
+    let start = nextStartTs();
+    if (todayStart && now0 >= todayStart && now0 <= todayStart + 2 * 60e3) {
+      start = todayStart; // 本场已开抢，立刻补抢
+    } else if (!start || start - now0 > 10 * 60e3) {
+      $.log("[抢券] 离下一场超过 10 分钟，试运行拦截退出，未发请求");
+      $.msg("平安加油券", "还没到开抢，已退出（未发请求）", "定时任务 09:59 会自动跑；开抢前别点试运行");
+      return $.done();
+    }
+
+    // 单实例锁：同一场只允许一份实例。等待中的实例每 15 秒刷新心跳，
+    // 心跳 45 秒内视为存活、后来者退出；心跳过期（实例已死）可接管。
+    const myId = `${now0}-${Math.random().toString(36).slice(2, 8)}`;
+    let lastBeat = 0;
+    const beat = (force) => {
+      if (force || Date.now() - lastBeat > 15000) {
+        lastBeat = Date.now();
+        $.setdata(JSON.stringify({ round: start, id: myId, at: lastBeat }), LOCK_KEY);
+      }
+    };
+    try {
+      const lock = JSON.parse($.getdata(LOCK_KEY) || "null");
+      if (lock && lock.round === start && Date.now() - lock.at < 45000) {
+        $.log("[抢券] 同一场已有实例在跑，本份退出");
+        return $.done();
+      }
+    } catch {}
+    beat(true);
+    // 两份同秒启动都可能读到旧锁：随机等一小会儿再复查，被后写者
+    // 覆盖的那份退出，保证最终只有一份开抢。
+    await sleep(300 + Math.random() * 500);
+    try {
+      const lock2 = JSON.parse($.getdata(LOCK_KEY) || "null");
+      if (lock2 && lock2.round === start && lock2.id !== myId) {
+        $.log("[抢券] 单实例锁被另一份接管，本份退出");
+        return $.done();
+      }
+    } catch {}
+
+    // 脚本内对齐整点：等到开抢前 LEAD 毫秒，等待期间保持心跳
+    if (start - Date.now() > 1000) {
       $.log(`[抢券] 等待开抢，目标 ${new Date(start).toLocaleTimeString("zh-CN", { hour12: false })}`);
-      await waitUntil(start - LEAD);
+      await waitUntil(start - LEAD, beat);
     }
 
     let stopped = false;
@@ -149,8 +191,10 @@ if (typeof $request !== "undefined") {
     // 抢到/没领完就每 500ms 补一发，直到开抢后 30 秒，领完码一到立刻停。
     const jobs = [];
     let i = 0;
-    const deadline = (start || Date.now()) + 30000;
+    // 正常场打到开抢后 30 秒；迟到补抢至少给 30 秒窗口（领完码会提前停）
+    const deadline = Math.max(start + 30000, Date.now() + 30000);
     while (!stopped && Date.now() < deadline && i < 60) {
+      beat();
       jobs.push(fire(i)); i++;
       await sleep(i <= 8 ? 200 * (0.7 + Math.random() * 0.6) : 500 * (0.8 + Math.random() * 0.4));
     }
@@ -175,11 +219,12 @@ function nextStartTs() {
   return null;
 }
 
-async function waitUntil(target) {
+async function waitUntil(target, beat) {
   for (;;) {
+    if (beat) beat();
     const d = target - Date.now();
     if (d <= 0) return;
-    await sleep(d > 1500 ? d - 500 : Math.max(d / 2, 5));
+    await sleep(Math.min(d > 1500 ? d - 500 : Math.max(d / 2, 5), 10000));
   }
 }
 
